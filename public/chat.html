@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>即時對話｜新興革命黨</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+TC:wght@400;700;900&family=Poppins:wght@600;800&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <main class="container">
+    <div class="section-header">
+      <a class="btn ghost" href="/index.html">回首頁</a>
+    </div>
+    <section class="card">
+      <h1 class="h1">公共討論室</h1>
+      <div id="chat-box" class="chat-box"></div>
+      <div class="form row">
+        <input id="name" placeholder="暱稱" />
+        <input id="text" placeholder="輸入訊息…" />
+        <button class="btn primary" id="send">送出</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const socket = io();
+    socket.emit('join', 'public');
+    const box = document.getElementById('chat-box');
+    const nameEl = document.getElementById('name');
+    const textEl = document.getElementById('text');
+
+    document.getElementById('send').onclick = () => {
+      const name = nameEl.value || '訪客';
+      const text = textEl.value.trim();
+      if (!text) return;
+      socket.emit('message', { room: 'public', name, text });
+      textEl.value = '';
+    };
+    socket.on('message', (m) => {
+      const item = document.createElement('div');
+      item.className = 'chat-item';
+      item.innerHTML = `<strong>${m.name}</strong>：${m.text} <span class="time">${new Date(m.at).toLocaleTimeString()}</span>`;
+      box.appendChild(item);
+      box.scrollTop = box.scrollHeight;
+    });
+  </script>
+</body>
+</html>

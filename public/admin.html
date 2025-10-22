@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>後台｜新興革命黨</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+TC:wght@400;700;900&family=Poppins:wght@600;800&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    /* 簡易 toast 樣式 */
+    .toast {
+      position: fixed; right: 18px; top: 18px;
+      background:#111; color:#fff; padding:.7rem 1rem;
+      border-radius:12px; box-shadow:0 10px 24px rgba(0,0,0,.5);
+      z-index: 9999; opacity:.98;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <h1 class="h1">管理後台</h1>
+
+      <div class="form" id="login">
+        <label>管理密碼</label>
+        <input type="password" id="pwd" />
+        <button class="btn primary" id="go">登入</button>
+        <p class="note" id="msg"></p>
+      </div>
+
+      <div id="panel" style="display:none">
+        <div class="section-header"><a class="btn ghost" href="/index.html">回首頁</a></div>
+        <div style="margin-bottom:1rem;">
+          <button id="refresh" class="btn secondary">重新載入清單</button>
+        </div>
+
+        <h2 class="h2">表單</h2>
+        <pre id="contacts" class="pre"></pre>
+
+        <h2 class="h2">訂單</h2>
+        <pre id="orders" class="pre"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Socket.IO 客戶端 -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // 小工具：抓 JSON 與更新兩個清單
+    async function fetchJSON(url) { const r = await fetch(url); return r.json(); }
+    async function refreshLists() {
+      const [contacts, orders] = await Promise.all([
+        fetchJSON('/api/admin/contacts'),
+        fetchJSON('/api/admin/orders'),
+      ]);
+      document.getElementById('contacts').textContent = JSON.stringify(contacts, null, 2);
+      document.getElementById('orders').textContent = JSON.stringify(orders, null, 2);
+    }
+
+    // 簡易提示框 + 嗶聲
+    function toast(msg){
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(()=> el.remove(), 3200);
+    }
+    function beep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = 880;
+        o.connect(g); g.connect(ctx.destination); g.gain.value = 0.02;
+        o.start(); setTimeout(()=>{o.stop(); ctx.close();}, 160);
+      } catch {}
+    }
+
+    // 登入
+    document.getElementById('go').onclick = async () => {
+      const password = document.getElementById('pwd').value;
+      const r = await fetch('/api/admin/login', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ password })
+      });
+      if (r.ok) {
+        document.getElementById('login').style.display = 'none';
+        document.getElementById('panel').style.display = 'block';
+        await refreshLists();
+
+        // 登入後才連 socket，避免未授權接收
+        const socket = io();
+
+        // 訂閱三種事件：建立訂單/付款結果/新表單
+        socket.on('payment-created', (e) => {
+          const nt = (e.amount/100).toFixed(0);
+          toast(`🧾 建立訂單：${e.product} — NT$${nt}`);
+          beep();
+          refreshLists();
+        });
+        socket.on('payment-update', (e) => {
+          const nt = (e.amount/100).toFixed(0);
+          const icon = e.status === 'succeeded' ? '💰' : '⚠️';
+          toast(`${icon} 付款${e.status === 'succeeded' ? '成功' : '失敗'}：${e.product} — NT$${nt}`);
+          beep();
+          refreshLists();
+        });
+        socket.on('contact-created', (row) => {
+          toast(`📩 新留言：${row.name || '訪客'}`);
+          beep();
+          refreshLists();
+        });
+
+        // 手動刷新按鈕
+        document.getElementById('refresh').onclick = refreshLists;
+
+      } else {
+        document.getElementById('msg').textContent = '密碼錯誤';
+      }
+    };
+  </script>
+</body>
+</html>

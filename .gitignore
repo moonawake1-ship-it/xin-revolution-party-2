@@ -1,0 +1,8 @@
+node_modules/
+.env
+data.json
+public/video/
+*.mp4
+*.exe
+.DS_Store
+Thumbs.db
